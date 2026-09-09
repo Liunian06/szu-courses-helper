@@ -6,7 +6,10 @@
 
 <p><a href="#许可证"><img src="https://img.shields.io/badge/License-MIT-2563eb?style=flat-square" alt="MIT License"></a></p>
 
-<p><a href="https://raw.githubusercontent.com/Liunian06/szu-courses-helper/HEAD/szu-course-helper.user.js"><strong>一键安装脚本</strong></a></p>
+<p>
+  <a href="https://raw.githubusercontent.com/Liunian06/szu-courses-helper/HEAD/szu-course-helper.user.js"><strong>一键安装脚本</strong></a> &nbsp; / &nbsp;
+  <a href="https://greasyfork.org/zh-CN/scripts/595103-szu%E9%80%89%E8%AF%BE%E5%8A%A9%E6%89%8B"><strong>Greasy Fork</strong></a>
+</p>
 
 <p>
   <a href="#脚本介绍">脚本介绍</a> &nbsp; / &nbsp;
@@ -37,7 +40,7 @@
 ## 如何安装
 
 1. 安装浏览器扩展[Tampermonkey](https://www.tampermonkey.net/)。
-2. 点击[一键安装脚本](https://raw.githubusercontent.com/Liunian06/szu-courses-helper/HEAD/szu-course-helper.user.js)。
+2. 点击[一键安装脚本](https://raw.githubusercontent.com/Liunian06/szu-courses-helper/HEAD/szu-course-helper.user.js)，或前往[Greasy Fork脚本页面](https://greasyfork.org/zh-CN/scripts/595103-szu%E9%80%89%E8%AF%BE%E5%8A%A9%E6%89%8B)安装。
 3. 在Tampermonkey弹出的安装页面确认安装。如果浏览器只显示源码，可在Tampermonkey中选择“添加新脚本”，用完整源码替换默认内容并保存。安装方式也可参考[Tampermonkey官方说明](https://www.tampermonkey.net/faq.php?locale=en&q=Q102)。
 4. 确认“SZU选课助手”已启用，打开或刷新深圳大学选课页面。
 

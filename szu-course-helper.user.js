@@ -3,7 +3,7 @@
 // @author       Liunian06
 // @namespace    local.szu.course-helper
 // @version      1.0.0
-// @license MIT
+// @license      MIT
 // @description  Capture and export Shenzhen University academic course data, including direct cross-origin loading from the course-selection page.
 // @match        https://ehall.szu.edu.cn/jwapp/sys/xywccx/*default/index.do*
 // @match        *://bkxk.szu.edu.cn/xsxkapp/*default/grablessons.do*

@@ -2,11 +2,12 @@
 // @name         SZU选课助手
 // @author       Liunian06
 // @namespace    local.szu.course-helper
-// @version      1.0.0
+// @version      1.0.1
 // @license      MIT
 // @description  Capture and export Shenzhen University academic course data, including direct cross-origin loading from the course-selection page.
 // @match        https://ehall.szu.edu.cn/jwapp/sys/xywccx/*default/index.do*
 // @match        *://bkxk.szu.edu.cn/xsxkapp/*default/grablessons.do*
+// @match        *://bkxk.szu.edu.cn/xsxkapp/*default/curriculavariable.do*
 // @match        *://ehall.szu.edu.cn/jwapp/sys/xsxkapp/*default/grablessons.do*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -1787,7 +1788,7 @@
     setTimeout(refresh, 4000);
   }
   function start() {
-    if (/grablessons\.do/.test(location.pathname)) startSelectionPage();
+    if (/\/(?:grablessons|curriculavariable)\.do$/.test(location.pathname)) startSelectionPage();
     else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installPanel); else installPanel();
   }
   start();

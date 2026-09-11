@@ -2,7 +2,7 @@
 // @name         SZU选课助手
 // @author       Liunian06
 // @namespace    local.szu.course-helper
-// @version      1.0.2
+// @version      1.0.3
 // @license      MIT
 // @description  帮助SZUer的一个选课脚本，展示不同课程所需学分
 // @match        https://ehall.szu.edu.cn/jwapp/sys/xywccx/*default/index.do*
@@ -1574,7 +1574,7 @@
     style.textContent += `
 body>.main:has(> :is(#cvPublicCourse,#cvMoocCourse).cv-active:not(.cv-block-hide)){width:calc(100% - 56px)!important;max-width:none!important;min-width:0!important;margin-left:0!important;margin-right:56px!important;box-sizing:border-box}
 :is(#cvPublicCourse,#cvMoocCourse) .cv-list{width:100%;overflow-x:auto}
-:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-head,:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-body>.cv-row{display:grid!important;grid-template-columns:130px 100px minmax(300px,1fr) 90px minmax(320px,1.1fr) 60px 70px 60px 45px 45px;min-width:1320px;align-items:start}
+:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-head,:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-body>.cv-row{display:grid!important;grid-template-columns:130px 100px minmax(240px,0.85fr) 90px minmax(320px,1.1fr) 60px 70px 60px 45px 72px;min-width:1320px;align-items:start}
 :is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-head>div,:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-body>.cv-row>div{width:auto!important;min-width:0;box-sizing:border-box;float:none!important;overflow-wrap:anywhere}
 :is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-head>div:is(.cv-type-col,.cv-wl-col,.cv-remote-col),:is(#cvPublicCourse,#cvMoocCourse) .cv-list>.cv-body>.cv-row>div:is(.cv-type-col,.cv-wl-col,.cv-remote-col){display:none!important}
 :is(#cvPublicCourse,#cvMoocCourse) .cv-title-col .szu-academic-match{white-space:normal;overflow-wrap:anywhere}

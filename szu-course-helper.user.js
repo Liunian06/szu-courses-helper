@@ -3,7 +3,7 @@
 // @author       Liunian06
 // @namespace    local.szu.course-helper
 // @homepageURL  https://github.com/Liunian06/szu-courses-helper
-// @version      1.0.4
+// @version      1.0.5
 // @license      MIT
 // @description  帮助SZUer的一个选课脚本，展示不同课程所需学分
 // @match        https://ehall.szu.edu.cn/jwapp/sys/xywccx/*default/index.do*
@@ -1166,9 +1166,18 @@
     return rows.map(function (row) { return row.map(function (cell) { return '"' + String(cell == null ? '' : cell).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
   }
   var ACADEMIC_RESULT_KEY = 'szu-course-helper:academic-progress:v1';
+  function isValidAcademicResult(result) {
+    return !!(result && result.total && result.total.requiredCredits != null
+      && Array.isArray(result.sectionGaps) && result.sectionGaps.length > 0
+      && Array.isArray(result.courses) && result.courses.length > 0);
+  }
   function saveAcademicResult(result) {
+    if (!isValidAcademicResult(result)) return;
     try {
-      if (typeof GM_setValue === 'function') GM_setValue(ACADEMIC_RESULT_KEY, JSON.stringify(result));
+      if (typeof GM_setValue === 'function') {
+        var compact = Object.assign({}, result, { rawText: '' });
+        GM_setValue(ACADEMIC_RESULT_KEY, JSON.stringify(compact));
+      }
     } catch (error) {
       console.warn('[SZU Course Helper] unable to save academic result', error);
     }
@@ -1971,6 +1980,10 @@ body>.main:has(> :is(#cvPublicCourse,#cvMoocCourse).cv-active:not(.cv-block-hide
       var fullText = node.getAttribute('title');
       if (fullText && node.textContent !== fullText) node.textContent = fullText;
     });
+    if (!isValidAcademicResult(result)) {
+      document.querySelectorAll('.szu-academic-match-list').forEach(function (node) { node.remove(); });
+      return;
+    }
     var index = buildAcademicIndex(result);
     document.querySelectorAll('.cv-row').forEach(function (row) {
       if (!row.getAttribute('coursenumber') && !row.querySelector('.cv-detail[data-num], .cv-choice[number]')) return;
@@ -1999,7 +2012,11 @@ body>.main:has(> :is(#cvPublicCourse,#cvMoocCourse).cv-active:not(.cv-block-hide
       if (observer) observer.disconnect();
       try {
         rememberPhysicalSelectionRows();
-        var academicResult = loadAcademicResult();
+        var loadedResult = loadAcademicResult();
+        var academicResult = isValidAcademicResult(loadedResult)
+          ? loadedResult
+          : (isValidAcademicResult(state.lastResult) ? state.lastResult : loadedResult);
+        if (isValidAcademicResult(academicResult)) state.lastResult = academicResult;
         var selectedSnapshot = collectSelectedCourses();
         result = enrichWithSelectedCourses(academicResult, selectedSnapshot);
         state.selectedCourses = selectedSnapshot.courses;

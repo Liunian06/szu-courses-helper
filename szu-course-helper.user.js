@@ -2,7 +2,8 @@
 // @name         SZU选课助手
 // @author       Liunian06
 // @namespace    local.szu.course-helper
-// @version      1.0.3
+// @homepageURL  https://github.com/Liunian06/szu-courses-helper
+// @version      1.0.4
 // @license      MIT
 // @description  帮助SZUer的一个选课脚本，展示不同课程所需学分
 // @match        https://ehall.szu.edu.cn/jwapp/sys/xywccx/*default/index.do*
@@ -24,7 +25,7 @@
   var selectionFetchState = { status: 'idle', detail: null };
   var selectionUiState = { minimized: false, theme: 'system', loaded: false };
   var SELECTION_UI_KEY = 'szu-course-helper:selection-ui:v1';
-  var ACADEMIC_ACTIONS = ['grpyfacx', 'cxscfa', 'cxscfakz', 'cxscfakzkc', 'pyfakzkccx', 'xscjcxtjgl'];
+  var ACADEMIC_ACTIONS = ['grpyfacx', 'cxscfa', 'cxscfakz', 'cxscfakzkc', 'pyfakzkccx', 'xscjcxtjgl', 'dqxnxq', 'cxxsxkjg'];
   var ACADEMIC_BASE_URL = 'https://ehall.szu.edu.cn/jwapp/sys/xywccx/modules/xywccx/';
   var fieldDescriptions = {
     schemaVersion: '导出数据结构版本。',
@@ -167,7 +168,13 @@
   function clearAcademicCaptures() {
     var captures = window.__SZU_COURSE_CAPTURE__ || [];
     window.__SZU_COURSE_CAPTURE__ = captures.filter(function (item) {
-      return ACADEMIC_ACTIONS.indexOf(item && item.action) < 0;
+      if (!item) return false;
+      if (ACADEMIC_ACTIONS.indexOf(item.action) >= 0) return false;
+      var datas = item.data && item.data.datas;
+      if (datas && ACADEMIC_ACTIONS.some(function (action) { return Object.prototype.hasOwnProperty.call(datas, action); })) return false;
+      var url = String(item.url || '');
+      if (/\/jwapp\/sys\/xywccx\/modules\/xywccx\//.test(url)) return false;
+      return true;
     });
   }
   function installNetworkCapture() {
@@ -271,6 +278,8 @@
         jobs.push(requestAction('pyfakzkccx', { PYFADM: planId, pageSize: '1000', pageNumber: '1' }).catch(function (error) { return error.message; }));
       });
       jobs.push(requestAction('xscjcxtjgl', { XH: studentId, '*order': '+XNXQDM', pageSize: '1000', pageNumber: '1' }).catch(function (error) { return error.message; }));
+      jobs.push(requestAction('dqxnxq', {}).catch(function (error) { return error.message; }));
+      jobs.push(requestAction('cxxsxkjg', { XH: studentId, pageSize: '1000', pageNumber: '1' }).catch(function (error) { return error.message; }));
       Promise.all(jobs).then(function (results) {
         postStatus('complete', { requestCount: jobs.length, results: results });
       });
@@ -310,6 +319,10 @@
     if (value == null || value === '') return null;
     var match = String(value).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
     return match ? Number(match[0]) : null;
+  }
+  function roundCredits(value) {
+    if (value == null || !isFinite(value)) return null;
+    return Math.round(Number(value) * 100) / 100;
   }
   function parsePair(line, label) {
     var match = line.match(new RegExp(label + '\\s*([0-9.]+)'));
@@ -626,20 +639,30 @@
       var related = (courses || []).filter(function (course) {
         return course.courseGroupId != null && subtreeIds[String(course.courseGroupId)];
       });
+      var currentTermRelated = related.filter(function (course) {
+        return course && course.inCurrentTerm === true && !course.outsidePlan;
+      });
+      var currentTermCredits = roundCredits(currentTermRelated.reduce(function (sum, course) {
+        return sum + (numberValue(course.credits) || 0);
+      }, 0));
       var isLeaf = !uniqueGroups.some(function (candidate) { return equalValue(candidate.FKZH, group.KZH); });
       isPhysical = isLeaf && isPhysical;
       metric = isPhysical ? 'credit' : groupMetric(group);
       var physicalStats = isPhysical ? physicalCompletion(related) : null;
       var physicalCompleted = physicalStats ? physicalStats.credits : null;
       var required = isPhysical ? 2 : (usesOutsidePlanCredits ? numberValue(group.YQXF) : (metric === 'course_count' ? numberValue(group.YQMS) : numberValue(group.YQXF)));
+      var baseGroupCredits = numberValue(group.WCXF);
+      var baseGroupCount = numberValue(group.WCMS);
       var availableCredits = isPhysical
         ? physicalCompleted
         : (usesOutsidePlanCredits
           ? numberValue(plan.outsidePlanCredits)
-          : (metric === 'credit' ? numberValue(group.WCXF) : null));
-      var rawCompleted = metric === 'course_count' ? numberValue(group.WCMS) : availableCredits;
+          : (metric === 'credit' ? (baseGroupCredits == null ? null : roundCredits(baseGroupCredits + currentTermCredits)) : null));
+      var rawCompleted = metric === 'course_count'
+        ? (baseGroupCount == null ? null : baseGroupCount + currentTermRelated.length)
+        : availableCredits;
       var completed = usesOutsidePlanCredits ? availableCredits : rawCompleted;
-      var missing = required == null || completed == null ? null : Math.max(required - completed, 0);
+      var missing = required == null || completed == null ? null : roundCredits(Math.max(required - completed, 0));
       var unresolved = related.filter(function (course) {
         return course.completionStatus === '未完成' || course.completionStatus === '未修读';
       }).map(gapCourse);
@@ -720,11 +743,11 @@
         section.candidateCoursesByCategory[child.name || child.courseGroupId] = child.candidateCourses;
       });
       if (children.length && children.every(function (child) { return child.metric === 'credit'; })) {
-        var childCompleted = children.reduce(function (sum, child) { return sum + (Number(child.completed) || 0); }, 0);
+        var childCompleted = roundCredits(children.reduce(function (sum, child) { return sum + (Number(child.completed) || 0); }, 0));
         var childCandidates = [];
         children.forEach(function (child) { childCandidates = childCandidates.concat(child.candidateCourses || []); });
         section.completed = childCompleted;
-        section.missing = section.required == null ? null : Math.max(section.required - childCompleted, 0);
+        section.missing = section.required == null ? null : roundCredits(Math.max(section.required - childCompleted, 0));
         section.ruleSatisfied = section.missing === 0;
         section.computedStatus = section.missing == null ? '待确认' : (section.missing === 0 ? '已完成' : '未完成');
         section.missingCredits = section.metric === 'credit' ? section.missing : null;
@@ -735,12 +758,21 @@
     return sections;
   }
   function planSummary(preferredPlanId) {
-    var rows = uniqueRows(getActionRows('cxscfa'), 'PYFADM');
+    var rawRows = getActionRows('cxscfa');
+    var candidates = preferredPlanId
+      ? rawRows.filter(function (row) { return equalValue(row && row.PYFADM, preferredPlanId); })
+      : rawRows.slice();
+    if (!candidates.length) candidates = rawRows.slice();
     var plan = null;
-    if (preferredPlanId) {
-      plan = rows.find(function (row) { return equalValue(row.PYFADM, preferredPlanId); }) || null;
-    }
-    if (!plan) plan = rows[0] || null;
+    candidates.forEach(function (row) {
+      if (!row) return;
+      if (!plan) { plan = row; return; }
+      var currentEffective = numberValue(plan.WCXF);
+      var nextEffective = numberValue(row.WCXF);
+      if (nextEffective != null && (currentEffective == null || nextEffective >= currentEffective)) {
+        plan = row;
+      }
+    });
     if (!plan) return null;
     var required = numberValue(plan.YQXF);
     var effective = numberValue(plan.WCXF);
@@ -835,6 +867,204 @@
     });
     return dedupe(output);
   }
+  function isPhysicalCurrentTermCourse(course) {
+    if (!course) return false;
+    return String(course.departmentCode || '') === '33'
+      || /体育/.test(normalize(course.departmentName))
+      || !!physicalCourseSlot(course.courseName);
+  }
+  function extractCurrentTermInfo() {
+    var dqRows = getActionRows('dqxnxq');
+    var currentSemester = normalize(dqRows[0] && (dqRows[0].DM || dqRows[0].XNXQDM)) || null;
+    var rawRows = getActionRows('cxxsxkjg');
+    if (currentSemester) {
+      var semesterRows = rawRows.filter(function (row) {
+        return equalValue(row && row.XNXQDM, currentSemester);
+      });
+      if (semesterRows.length) rawRows = semesterRows;
+    }
+    var seen = {};
+    var courses = [];
+    rawRows.forEach(function (row) {
+      if (!row || typeof row !== 'object') return;
+      var courseCode = normalize(row.KCH || row.YKCH) || null;
+      var courseName = normalize(row.KCM || row.KCMC) || null;
+      if (!courseCode && !courseName) return;
+      var key = courseKey(courseCode) || courseKey(courseName);
+      if (seen[key]) return;
+      seen[key] = true;
+      courses.push({
+        courseCode: courseCode,
+        courseGroupCode: normalize(row.TYKCBS || row.KCHZ) || null,
+        courseName: courseName,
+        credits: numberValue(row.XF),
+        departmentCode: normalize(row.KKDWDM) || null,
+        departmentName: normalize(row.KKDWDM_DISPLAY) || null,
+        courseNature: normalize(row.KCXZDM_DISPLAY || row.KCXZ) || null,
+        courseCategory: normalize(row.KCLBDM_DISPLAY || row.KCLB) || null,
+        semester: normalize(row.XNXQDM_DISPLAY || row.XNXQDM) || currentSemester || null,
+        semesterCode: normalize(row.XNXQDM) || currentSemester || null,
+        raw: row
+      });
+    });
+    return {
+      semester: currentSemester || (courses[0] && courses[0].semesterCode) || null,
+      courses: courses
+    };
+  }
+  function applyCurrentTermCourses(courses, plan, currentTerm) {
+    var list = (courses || []).map(function (course) { return Object.assign({}, course); });
+    var updatedPlan = plan ? Object.assign({}, plan) : null;
+    var termCourses = currentTerm && Array.isArray(currentTerm.courses) ? currentTerm.courses : [];
+    var consumedIndexes = {};
+    var inPlanCurrentTermCredits = 0;
+    var outsidePlanCurrentTermCredits = 0;
+    var appliedCount = 0;
+
+    function isSameSemester(course, termCourse) {
+      if (!course || !termCourse) return false;
+      var scoreSemester = course.raw && course.raw.score && course.raw.score.XNXQDM;
+      return equalValue(scoreSemester, termCourse.semesterCode)
+        || equalValue(course.semester, termCourse.semesterCode)
+        || equalValue(course.semester, termCourse.semester);
+    }
+
+    function alreadyCompleted(termCourse, isPhysical) {
+      if (isPhysical) {
+        return list.some(function (course) {
+          return isPhysicalCourse(course)
+            && course.completionStatus === '已完成'
+            && !course.inCurrentTerm
+            && isSameSemester(course, termCourse);
+        });
+      }
+      return list.some(function (course) {
+        if (!course || course.completionStatus !== '已完成' || course.inCurrentTerm) return false;
+        if (equalValue(course.courseCode, termCourse.courseCode)) return true;
+        if (equalValue(course.courseGroupCode, termCourse.courseGroupCode)) return true;
+        return equalValue(course.courseName, termCourse.courseName);
+      });
+    }
+
+    function findUnresolvedIndex(matcher) {
+      for (var i = 0; i < list.length; i += 1) {
+        if (consumedIndexes[i]) continue;
+        var candidate = list[i];
+        if (!candidate || candidate.outsidePlan) continue;
+        if (candidate.completionStatus !== '未完成' && candidate.completionStatus !== '未修读') continue;
+        if (matcher(candidate)) return i;
+      }
+      return -1;
+    }
+
+    termCourses.forEach(function (termCourse) {
+      var isPhysical = isPhysicalCurrentTermCourse(termCourse);
+      if (alreadyCompleted(termCourse, isPhysical)) return;
+      var matchedIndex = findUnresolvedIndex(function (candidate) {
+        return equalValue(candidate.courseCode, termCourse.courseCode);
+      });
+      if (matchedIndex < 0 && termCourse.courseGroupCode) {
+        matchedIndex = findUnresolvedIndex(function (candidate) {
+          return equalValue(candidate.courseGroupCode, termCourse.courseGroupCode);
+        });
+      }
+      if (matchedIndex < 0 && termCourse.courseName) {
+        matchedIndex = findUnresolvedIndex(function (candidate) {
+          return equalValue(candidate.courseName, termCourse.courseName);
+        });
+      }
+      if (matchedIndex < 0 && isPhysical) {
+        matchedIndex = findUnresolvedIndex(function (candidate) {
+          return isPhysicalCourse(candidate);
+        });
+      }
+      if (matchedIndex >= 0) {
+        consumedIndexes[matchedIndex] = true;
+        var target = list[matchedIndex];
+        var effectiveCredit = termCourse.credits != null ? termCourse.credits : (numberValue(target.credits) || 0);
+        list[matchedIndex] = Object.assign({}, target, {
+          completionStatus: '已完成',
+          passed: true,
+          inCurrentTerm: true,
+          originalCompletionStatus: target.completionStatus,
+          semester: termCourse.semester || target.semester,
+          credits: target.credits != null ? target.credits : termCourse.credits,
+          currentTermCourse: {
+            courseCode: termCourse.courseCode,
+            courseGroupCode: termCourse.courseGroupCode,
+            courseName: termCourse.courseName,
+            credits: termCourse.credits,
+            semester: termCourse.semesterCode || termCourse.semester
+          }
+        });
+        inPlanCurrentTermCredits += effectiveCredit;
+        appliedCount += 1;
+      } else {
+        var outsideCredit = termCourse.credits != null ? termCourse.credits : 0;
+        list.push({
+          courseCode: termCourse.courseCode,
+          courseGroupCode: termCourse.courseGroupCode,
+          courseName: termCourse.courseName,
+          credits: termCourse.credits,
+          courseNature: termCourse.courseNature,
+          courseCategory: termCourse.courseCategory || '其他扩展通识课程',
+          creditType: null,
+          completionStatus: '已完成',
+          passed: true,
+          inCurrentTerm: true,
+          originalCompletionStatus: '未修读',
+          status: '本学期在修',
+          semester: termCourse.semester,
+          score: null,
+          earnedCredits: termCourse.credits,
+          planId: updatedPlan && updatedPlan.raw ? normalize(updatedPlan.raw.PYFADM) || null : null,
+          courseGroupId: null,
+          courseGroupName: '通识模块 / 扩展通识选修课 / 其他扩展通识课程',
+          outsidePlan: true,
+          source: ['cxxsxkjg'],
+          raw: { currentTerm: termCourse.raw }
+        });
+        outsidePlanCurrentTermCredits += outsideCredit;
+        appliedCount += 1;
+      }
+    });
+
+    if (updatedPlan) {
+      updatedPlan.schoolOutsidePlanCredits = updatedPlan.outsidePlanCredits;
+      if (outsidePlanCurrentTermCredits > 0) {
+        updatedPlan.outsidePlanCredits = updatedPlan.outsidePlanCredits == null
+          ? roundCredits(outsidePlanCurrentTermCredits)
+          : roundCredits(updatedPlan.outsidePlanCredits + outsidePlanCurrentTermCredits);
+      }
+      updatedPlan.currentTermInPlanCredits = roundCredits(inPlanCurrentTermCredits);
+      updatedPlan.currentTermOutsidePlanCredits = roundCredits(outsidePlanCurrentTermCredits);
+      updatedPlan.currentTermAppliedCount = appliedCount;
+    }
+
+    return {
+      courses: list,
+      plan: updatedPlan,
+      currentTerm: {
+        semester: currentTerm ? currentTerm.semester : null,
+        count: termCourses.length,
+        appliedCount: appliedCount,
+        inPlanCredits: roundCredits(inPlanCurrentTermCredits),
+        outsidePlanCredits: roundCredits(outsidePlanCurrentTermCredits),
+        courses: termCourses.map(function (course) {
+          return {
+            courseCode: course.courseCode,
+            courseGroupCode: course.courseGroupCode,
+            courseName: course.courseName,
+            credits: course.credits,
+            departmentName: course.departmentName,
+            courseNature: course.courseNature,
+            courseCategory: course.courseCategory,
+            semester: course.semesterCode || course.semester
+          };
+        })
+      }
+    };
+  }
   function applyRuleAdjustedTotal(plan, sectionGaps) {
     if (!plan) return null;
     var adjusted = Object.assign({}, plan);
@@ -844,15 +1074,16 @@
     var outsideApplied = outsideSection && outsideSection.required != null && outsideSection.completed != null
       ? Math.min(outsideSection.required, outsideSection.completed)
       : 0;
+    var inPlanCurrentTermCredits = Number(plan.currentTermInPlanCredits) || 0;
     adjusted.schoolEffectiveCredits = plan.effectiveCredits;
     adjusted.schoolMissingCredits = plan.missingCredits;
-    adjusted.outsidePlanCreditsApplied = outsideApplied;
+    adjusted.outsidePlanCreditsApplied = roundCredits(outsideApplied);
     adjusted.ruleAdjustedEffectiveCredits = plan.effectiveCredits == null
       ? null
-      : Math.min(plan.requiredCredits == null ? Infinity : plan.requiredCredits, plan.effectiveCredits + outsideApplied);
+      : roundCredits(Math.min(plan.requiredCredits == null ? Infinity : plan.requiredCredits, plan.effectiveCredits + inPlanCurrentTermCredits + outsideApplied));
     adjusted.ruleAdjustedMissingCredits = plan.requiredCredits == null || adjusted.ruleAdjustedEffectiveCredits == null
       ? null
-      : Math.max(plan.requiredCredits - adjusted.ruleAdjustedEffectiveCredits, 0);
+      : roundCredits(Math.max(plan.requiredCredits - adjusted.ruleAdjustedEffectiveCredits, 0));
     return adjusted;
   }
   function collect() {
@@ -862,9 +1093,26 @@
     var totalLine = lines.find(function (line) { return /主辅修应修总学分/.test(line); }) || null;
     var planLine = lines.find(function (line) { return /培养方案$/.test(line) || /级.*培养方案/.test(line); }) || null;
     var network = collectNetworkCourses();
-    var courses = network.courses.length ? network.courses : markOutsidePlanCourses(collectDomCourses());
+    var baseCourses = network.courses.length ? network.courses : markOutsidePlanCourses(collectDomCourses());
     var exact = collectExactCourses();
-    var apiPlan = exact.plan;
+    if (exact.plan && (!exact.plan.effectiveCredits || exact.plan.effectiveCredits <= 0) && exact.groups && exact.groups.length) {
+      var uniqueGroups = uniqueRows(exact.groups, 'KZH');
+      var leafGroups = uniqueGroups.filter(function (group) {
+        return !uniqueGroups.some(function (candidate) { return equalValue(candidate.FKZH, group.KZH); });
+      });
+      var leafEffectiveSum = roundCredits(leafGroups.reduce(function (sum, group) {
+        if (normalize(group.KZM) === '其他扩展通识课程') return sum;
+        return sum + (numberValue(group.WCXF) || 0);
+      }, 0));
+      if (leafEffectiveSum > 0) {
+        exact.plan.effectiveCredits = leafEffectiveSum;
+        exact.plan.missingCredits = exact.plan.requiredCredits == null ? null : roundCredits(Math.max(exact.plan.requiredCredits - leafEffectiveSum, 0));
+      }
+    }
+    var currentTermInfo = extractCurrentTermInfo();
+    var mergedWithCurrentTerm = applyCurrentTermCourses(baseCourses, exact.plan, currentTermInfo);
+    var courses = mergedWithCurrentTerm.courses;
+    var apiPlan = mergedWithCurrentTerm.plan;
     var sectionGaps = buildSectionGaps(exact.groups, courses, apiPlan);
     var courseSummary = courses.reduce(function (summary, course) {
       if (course.completionStatus === '已完成') summary.completed += 1;
@@ -886,6 +1134,7 @@
         missingCredits: parsePair(totalLine, '缺总学分'),
         raw: totalLine
       } : null),
+      currentTerm: mergedWithCurrentTerm.currentTerm,
       categories: sectionGaps,
       sectionGaps: sectionGaps,
       courseSummary: courseSummary,
@@ -1023,13 +1272,16 @@
         gmRequestAction('cxscfakz', planCommon),
         gmRequestAction('cxscfakzkc', Object.assign({}, planCommon, { '*order': '+SFTG' })),
         gmRequestAction('pyfakzkccx', { PYFADM: planId, pageSize: '1000', pageNumber: '1' }),
-        gmRequestAction('xscjcxtjgl', { XH: student.studentId, '*order': '+XNXQDM', pageSize: '1000', pageNumber: '1' })
+        gmRequestAction('xscjcxtjgl', { XH: student.studentId, '*order': '+XNXQDM', pageSize: '1000', pageNumber: '1' }),
+        gmRequestAction('dqxnxq', {}).catch(function () { return null; }),
+        gmRequestAction('cxxsxkjg', { XH: student.studentId, pageSize: '1000', pageNumber: '1' }).catch(function () { return null; })
       ]).then(function () { return planId; });
     }).then(function (planId) {
       var result = directAcademicResult(student.studentId, planId);
       setSelectionFetchState('success', {
         message: '已直接获取并更新学业完成数据',
         courseCount: result.courses.length,
+        currentTermCount: result.currentTerm ? result.currentTerm.appliedCount : 0,
         planName: result.total.planName
       });
     }).catch(function (error) {
@@ -1094,6 +1346,11 @@
       addMatch(index.courses, course.courseCode, entry);
       addMatch(index.courses, course.courseGroupCode, entry);
       addNameMatch(index.names, course, entry);
+      if (course.currentTermCourse) {
+        addMatch(index.courses, course.currentTermCourse.courseCode, entry);
+        addMatch(index.courses, course.currentTermCourse.courseGroupCode, entry);
+        addNameMatch(index.names, course.currentTermCourse, entry);
+      }
     });
     index.sections.forEach(function (section) {
       (section.missingCourses || []).forEach(function (course) {
@@ -1421,6 +1678,16 @@
     if (section && section.metric === 'credit' && section.missing === 0) {
       return [{ kind: 'section_complete', course: rowCourse(row), section: section }];
     }
+    if (matchedSection && matchedSection !== outsideSection) {
+      return [{
+        kind: matchedSection.metric === 'course_count' ? 'required' : 'candidate',
+        course: Object.assign({}, rowData, {
+          courseGroupName: matchedSection.path || matchedSection.name,
+          outsidePlan: false
+        }),
+        section: matchedSection
+      }];
+    }
     return [{ kind: 'outside', course: rowCourse(row), section: outsideSection }];
   }
   function loadSelectionUiState() {
@@ -1492,7 +1759,7 @@
     var displayCategory = normalize(category) === '思想政治理论选择性必修' ? '思政' : category;
     var text;
     if (match.kind === 'completed_course') {
-      text = '你已完成该课程修读，无需再次修读';
+      text = course.inCurrentTerm ? '本学期正在修读，无需再次修读' : '你已完成该课程修读，无需再次修读';
       badge.className += ' szu-academic-match-complete';
     } else if (match.kind === 'section_complete') {
       text = '你已完成该板块修读，无需再次修读';
@@ -1633,7 +1900,8 @@ body>.main:has(> :is(#cvPublicCourse,#cvMoocCourse).cv-active:not(.cv-block-hide
     var detail = selectionFetchState.detail || {};
     var message = detail.message || '';
     if (selectionFetchState.status === 'success' && detail.planName) {
-      message = '已同步 · ' + (detail.courseCount || 0) + '门课程';
+      message = '已同步 · ' + (detail.courseCount || 0) + '门课程'
+        + (detail.currentTermCount ? '（已排除本学期在修' + detail.currentTermCount + '门）' : '');
     }
     var hint = selectionFetchState.status === 'error' ? (detail.hint || '') : '';
     if (!message && !hint) return '';
@@ -1787,7 +2055,8 @@ body>.main:has(> :is(#cvPublicCourse,#cvMoocCourse).cv-active:not(.cv-block-hide
       state.courses = state.lastResult.courses;
       state.capturedResponses = state.lastResult.capture.responseCount;
       var counts = state.lastResult.capture.datasetCounts || {};
-      status.textContent = '已识别' + state.courses.length + '门课程；完成判定' + (counts.cxscfakzkc || 0) + '条，成绩' + (counts.xscjcxtjgl || 0) + '条，培养方案' + (counts.pyfakzkccx || 0) + '条';
+      var termApplied = state.lastResult.currentTerm ? state.lastResult.currentTerm.appliedCount : 0;
+      status.textContent = '已识别' + state.courses.length + '门课程；完成判定' + (counts.cxscfakzkc || 0) + '条，成绩' + (counts.xscjcxtjgl || 0) + '条，培养方案' + (counts.pyfakzkccx || 0) + '条' + (termApplied ? '，本学期在修' + termApplied + '门' : '');
     }
     panel.querySelector('#szu-helper-courses').onclick = function () {
       status.textContent = '正在请求学业完成、课程组、培养方案课程和成绩接口';
